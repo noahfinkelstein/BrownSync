@@ -40,6 +40,20 @@ exact "cron disabled after inactivity" pattern this audit is told to watch
 for, compounded by the `poll` concurrency group (`cancel-in-progress: false`)
 apparently wedging once a run never started.
 
+**Update, same session:** this audit's own fix branch
+(`ops/freshness-audit-2026-12-22`) was pushed and PR #82 was opened against
+`main` — `ci.yml` triggers on `pull_request:` with no filter, so opening
+the PR should have fired `CI`. After 45+ seconds, no `CI` run appeared for
+either the push or the PR-open event (`actions/permissions` is blocked
+from this session by the GitHub proxy, so it can't be checked directly
+here). That's a stronger signal than "cron only" — **push/PR-triggered
+workflows aren't firing either** — which points more toward GitHub Actions
+being disabled or suspended for the whole repo (commonly: an Actions
+spending/minutes limit hit on the owner's billing, or Actions turned off
+in repo/org settings) rather than purely the schedule-specific inactivity
+throttle. Worth checking repo Settings → Actions → General, and the
+owner's billing → Actions usage, directly.
+
 ## Per-source table
 
 Could not be produced — `/api/health` itself is the endpoint returning the
@@ -66,14 +80,17 @@ Supabase/Cloudflare credentials available here).
 
 ## Recommended owner actions, in order
 
-1. Log into the Supabase dashboard for `hkrxahzdqqxxovvilalm`, confirm
+1. Check repo Settings → Actions → General (enabled? any restriction on
+   workflow permissions?) and the account's Actions usage/billing page —
+   PR #82 triggered no `CI` run at all, which isn't explained by the
+   cron-inactivity throttle alone.
+2. Log into the Supabase dashboard for `hkrxahzdqqxxovvilalm`, confirm
    project status, resume if paused.
-2. Re-check `/api/health`. If still 500 after resume, check the Worker's
+3. Re-check `/api/health`. If still 500 after resume, check the Worker's
    `SUPABASE_URL`/service-role secret in `wrangler.toml`/Cloudflare secrets
    for rotation/expiry.
-3. Push any commit (or manually re-run a workflow) to re-arm GitHub Actions
-   scheduled triggers, since a `schedule:`-only repo with no pushes doesn't
-   reliably self-heal.
-4. Once `/api/health` is green, re-run this audit (fire the
+4. Once Actions is confirmed running again, push any commit (or manually
+   re-run a workflow) to re-arm the scheduled triggers.
+5. Once `/api/health` is green, re-run this audit (fire the
    `BrownSync daily freshness audit` routine) to get real per-source
    verdicts and confirm Poll/Refresh resume on their own cron.
